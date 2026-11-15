@@ -642,7 +642,9 @@ const MODES=[
   {id:'swatch',name:'Swatch',sub:'Round, block, bar, arc: the photo changes shape, then opens up.',group:'hand'},
   {id:'gesture',name:'Gesture',sub:'One colour brush stroke painted across the seams.',group:'hand'},
   {id:'sketchbook',name:'Sketchbook',sub:'Your drawings and your photos in dialogue.',group:'hand'},
-  {id:'herbarium',name:'Herbarium',sub:'A drawing pressed like a specimen beside each photo.',group:'hand'}
+  {id:'herbarium',name:'Herbarium',sub:'A drawing pressed like a specimen beside each photo.',group:'hand'},
+  {id:'deboss',name:'Deboss',sub:'Prints tipped into a blind-debossed card, the light turning across.'},
+  {id:'margin',name:'Margin',sub:'A caption rail walks around each photo, from overview to detail.'}
 ];
 const CAPTION_DEFAULT='Some places stay with you long after you leave them, and some light only happens once.';
 const pad2=i=>String(i).padStart(2,'0');
@@ -2427,6 +2429,62 @@ function renderHerbarium(W,H){const n=state.photos.length,S=Math.max(1,n),{big,c
     if(j===n-1&&state.artist){ctx.font=`500 ${Math.round(W*.0175)}px Archivo`;spaced(ctx,signature(),lx,zy+zh*.34+W*.15,W*.005,'left')}});
   return slice(big,W,H,S)}
 
+// Deboss: each print tipped into a blind-debossed card; a low sun crosses the top of the series and the raking light turns with it
+function renderDeboss(W,H){const n=state.photos.length,S=Math.max(1,n),paper='#ebe5da',{big,ctx,txt}=base(W,H,S,paper),acc=seriesAccent(),rnd=rngOf(state.seed+3201);grain(ctx,S*W,H,.05);
+  const sunY=H*.045;ctx.fillStyle='rgba(40,28,15,.14)';ctx.fillRect(0,sunY,S*W,Math.max(1,W*.0012));
+  state.photos.forEach((p,j)=>{const ox=j*W,t=n===1?.5:j/(n-1),sx=ox+W*lerp(.12,.88,t),last=j===n-1,
+      f=fitBox(p,W*.8,H*.66),w=f.w,h=f.h,x=ox+(W-w)/2,y=H*.45-h/2,cx=x+w/2,cy=y+h/2,ll=Math.hypot(sx-cx,sunY-cy),L={x:(sx-cx)/ll,y:(sunY-cy)/ll};
+    // raking light over the card, brighter on the sun side
+    const gr=ctx.createLinearGradient(sx,sunY,sx-L.x*W*1.3,sunY-L.y*W*1.3);gr.addColorStop(0,'rgba(255,252,244,.16)');gr.addColorStop(1,'rgba(60,40,20,.09)');ctx.fillStyle=gr;ctx.fillRect(ox,0,W,H);
+    // the blind deboss: a recess a little larger than the print, shaded on the sun side, lit on the far wall
+    const d=W*.022,rx=x-d,ry=y-d,rw=w+2*d,rh=h+2*d,k=W*.006;
+    ctx.fillStyle='rgba(70,50,30,.05)';ctx.fillRect(rx,ry,rw,rh);
+    const rim=(col,blur,dx,dy)=>{ctx.save();ctx.shadowColor=col;ctx.shadowBlur=blur;ctx.shadowOffsetX=dx;ctx.shadowOffsetY=dy;ctx.beginPath();ctx.rect(rx-W,ry-W,rw+2*W,rh+2*W);ctx.rect(rx,ry,rw,rh);ctx.fillStyle=paper;ctx.fill('evenodd');ctx.restore()};
+    ctx.save();ctx.beginPath();ctx.rect(rx,ry,rw,rh);ctx.clip();rim('rgba(40,28,15,.5)',W*.009,-L.x*k,-L.y*k);rim('rgba(255,253,247,.85)',W*.004,L.x*k*.6,L.y*k*.6);ctx.restore();
+    // the print, tipped in, casting a hairline shadow away from the sun
+    ctx.save();ctx.shadowColor='rgba(0,0,0,.25)';ctx.shadowBlur=W*.006;ctx.shadowOffsetX=-L.x*W*.003;ctx.shadowOffsetY=-L.y*W*.003;ctx.fillStyle='#fff';ctx.fillRect(x,y,w,h);ctx.restore();
+    ctx.drawImage(graded(p,w,h),x,y,w,h);
+    ctx.fillStyle=acc;ctx.beginPath();ctx.arc(sx,sunY,W*.011,0,Math.PI*2);ctx.fill();
+    if(last&&n>1)loopMark(ctx,sx,sunY,W*.032,W*.022,W*.003,acc,rnd);
+    if(!txt)return;
+    // blind text: no ink, only relief
+    const blind=(s,bx,by,font)=>{ctx.font=font;ctx.textAlign='center';const o=Math.max(1,W*.0018);ctx.fillStyle='rgba(255,253,247,.9)';ctx.fillText(s,bx+L.x*o,by+L.y*o);ctx.fillStyle='rgba(40,28,15,.34)';ctx.fillText(s,bx-L.x*o,by-L.y*o);ctx.fillStyle='#e4ddd0';ctx.fillText(s,bx,by)};
+    const by=Math.min(H*.89,ry+rh+W*.11);
+    if(j===0&&state.title){const fs=fitFont(ctx,state.title,W*.78,Math.round(W*.08),q=>`italic 400 ${q}px "Bodoni Moda"`);blind(state.title,ox+W/2,by,`italic 400 ${fs}px "Bodoni Moda"`)}
+    else blind(ROMAN[j]||String(j+1),ox+W/2,by,`400 ${Math.round(W*.075)}px "Bodoni Moda"`);
+    ctx.fillStyle='#7a736a';ctx.font=mono(W,.0145);ctx.textAlign='right';
+    if(j===0)ctx.fillText(kick(`${n} photograph${n>1?'s':''}`),ox+W*.93,H*.09);
+    const cap=p.note||[p.place,metaDate(p)].filter(Boolean).join(' · ');
+    if(cap){ctx.textAlign='center';fitFont(ctx,cap,W*.6,Math.round(W*.0145),q=>`400 ${q}px "DM Mono"`);ctx.fillText(cap,ox+W/2,Math.min(H*.935,by+W*.055))}
+    if(last&&state.artist){ctx.fillStyle='#6f6a63';ctx.font=`500 ${Math.round(W*.0165)}px Archivo`;spaced(ctx,signature(),ox+W/2,H*.968,W*.005,'center')}
+  });
+  return slice(big,W,H,S)}
+
+// Margin: a caption rail, like the information path of an exhibition catalogue, walks around each photo and on to the next slide;
+// the crops move from overview to detail, and the last photo is whole again
+function renderMargin(W,H){const n=state.photos.length,S=Math.max(1,n),{big,ctx,txt}=base(W,H,S,'#f2efe8'),acc=seriesAccent(),rnd=rngOf(state.seed+3301);grain(ctx,S*W,H,.05);
+  const hi=H*.12,lo=H*.86,g=W*.03,m=W*.08,lw=Math.max(2,W*.003),path=[];
+  state.photos.forEach((p,j)=>{const ox=j*W,even=j%2===0,last=j===n-1,x=ox+(even?m:W*.15),maxW=ox+W-W*.1-g-x,
+      f=fitBox(p,maxW,lo-hi-2*g),w=f.w,h=f.h,y=even?lo-g-h:hi+g,jx=x+w+g,
+      z=last||n===1?1:lerp(1,1.45,j/(n-1)),a=analyze(p),G=graded(p,w*z,h*z),sx=clamp(a.sub.x*w*z-w/2,0,w*z-w),sy=clamp(a.sub.y*h*z-h/2,0,h*z-h);
+    ctx.drawImage(G,sx,sy,w,h,x,y,w,h);
+    // the rail on this slide: in along the edge it hugs, up or down the right side, out at the other level
+    const yin=even?lo:hi,yout=even?hi:lo,x0=j===0?ox+m*.6:ox,x1=last?ox+W*(yout===lo?.74:.92):ox+W;
+    path.push([x0,yin],[jx,yin],[jx,yout],[x1,yout]);
+    if(!txt)return;
+    ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0145);ctx.textAlign='left';
+    const below=even;ctx.fillText(`${pad2(j+1)}`,(j===0?x0:ox)+W*.02,yin+(below?W*.035:-W*.016));
+    const cap=p.note||[p.place,metaDate(p)].filter(Boolean).join(' · ');
+    if(cap){const len=Math.abs(yout-yin)*.86;rotated(ctx,jx+W*.022,(yin+yout)/2,Math.PI/2,()=>{ctx.textAlign='center';fitFont(ctx,cap,len,Math.round(W*.0145),q=>`400 ${q}px "DM Mono"`);ctx.fillText(cap,0,0)})}
+    if(j===0){ctx.fillText(kick('a walk through the rooms'),ox+m*.6,H*.07);
+      if(state.title){ctx.fillStyle='#1d1b18';const fs=fitFont(ctx,state.title,W*.6,Math.round(W*.062),q=>`italic 400 ${q}px "Bodoni Moda"`);ctx.font=`italic 400 ${fs}px "Bodoni Moda"`;ctx.fillText(state.title,ox+m*.6,lo+W*.09)}}
+    if(last&&state.artist){ctx.fillStyle='#6f6a63';ctx.font=`500 ${Math.round(W*.0165)}px Archivo`;spaced(ctx,signature(),ox+(even?W*.15:m),even?lo+W*.075:H*.95,W*.005,'left')}
+  });
+  ctx.strokeStyle=acc;ctx.lineWidth=lw;ctx.lineJoin='miter';ctx.beginPath();path.forEach(([px,py],i)=>i?ctx.lineTo(px,py):ctx.moveTo(px,py));ctx.stroke();
+  if(path.length){const [sx0,sy0]=path[0],[ex,ey]=path[path.length-1];ctx.fillStyle=acc;[[sx0,sy0],[ex,ey]].forEach(([dx,dy])=>{ctx.beginPath();ctx.arc(dx,dy,W*.008,0,Math.PI*2);ctx.fill()});
+    loopMark(ctx,ex,ey,W*.028,W*.02,W*.003,acc,rnd)}
+  return slice(big,W,H,S)}
+
 /* ---------- Photo metadata (EXIF date and GPS) ---------- */
 function readExif(buf){
   const v=new DataView(buf);if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;let o=2;
@@ -2457,7 +2515,7 @@ function RENDERERS(){return {twin:renderTwin,sketch:renderSketch,fault:renderFau
   glitch:renderGlitch,holo:renderHolo,hud:renderHud,dither:renderDither,float:renderFloat,kaleido:renderKaleido,
   swap:renderSwap,journal:renderJournal,halftone:renderHalftone,skyline:renderSkyline,carto:renderCarto,index:renderIndex,book:renderBook,
   bento:renderBento,ticket:renderTicket,stamps:renderStamps,neon:renderNeon,contact:renderContact,blueprint:renderBlueprint,news:renderNews,engraved:renderEngraved,gatefold:renderGatefold,breath:renderBreath,
-  stroke:renderStroke,swatch:renderSwatch,gesture:renderGesture,sketchbook:renderSketchbook,herbarium:renderHerbarium}}
+  stroke:renderStroke,swatch:renderSwatch,gesture:renderGesture,sketchbook:renderSketchbook,herbarium:renderHerbarium,deboss:renderDeboss,margin:renderMargin}}
 const rendererOf=id=>{const s=SIG.find(x=>x.id===id);return s?s.r:id};
 const metaOf=id=>SIG.find(x=>x.id===id)||MODES.find(m=>m.id===id);
 const LAB=()=>MODES.filter(m=>!SIG.some(s=>s.r===m.id));
