@@ -644,7 +644,9 @@ const MODES=[
   {id:'sketchbook',name:'Sketchbook',sub:'Your drawings and your photos in dialogue.',group:'hand'},
   {id:'herbarium',name:'Herbarium',sub:'A drawing pressed like a specimen beside each photo.',group:'hand'},
   {id:'deboss',name:'Deboss',sub:'Prints tipped into a blind-debossed card, the light turning across.'},
-  {id:'margin',name:'Margin',sub:'A caption rail walks around each photo, from overview to detail.'}
+  {id:'margin',name:'Margin',sub:'A caption rail walks around each photo, from overview to detail.'},
+  {id:'axes',name:'Axes',sub:'Each photo plotted by its light and warmth; the last slide joins the dots.'},
+  {id:'insert',name:'Insert',sub:'A plate section on smoother paper, bound between two numbered pages.'}
 ];
 const CAPTION_DEFAULT='Some places stay with you long after you leave them, and some light only happens once.';
 const pad2=i=>String(i).padStart(2,'0');
@@ -2485,6 +2487,86 @@ function renderMargin(W,H){const n=state.photos.length,S=Math.max(1,n),{big,ctx,
     loopMark(ctx,ex,ey,W*.028,W*.02,W*.003,acc,rnd)}
   return slice(big,W,H,S)}
 
+// Axes: each photo on a calm card with one centred line, plotted on two axes of its own light and warmth;
+// the cover shows where the series lives, the last slide joins the dots in the order you shot them
+function renderAxes(W,H){const n=state.photos.length,S=Math.max(1,n),{big,ctx,txt}=base(W,H,S,'#efebe3'),acc=seriesAccent(),rnd=rngOf(state.seed+3401);grain(ctx,S*W,H,.05);
+  // light and warmth read from the treated photo, so a black-and-white series is plotted as it looks
+  const pts=state.photos.map(p=>{const g=graded(p,8,8).getContext('2d').getImageData(0,0,8,8).data;let r=0,gg=0,b=0;for(let i=0;i<g.length;i+=4){r+=g[i];gg+=g[i+1];b+=g[i+2]}const k=g.length/4;r/=k;gg/=k;b/=k;
+    return {col:`rgb(${r|0},${gg|0},${b|0})`,warm:(r-b)/255,light:(.299*r+.587*gg+.114*b)/255}});
+  const span=(a,f)=>{const v=a.map(f),lo=Math.min(...v),hi=Math.max(...v);return v.map(x=>hi-lo<.03?.5:(x-lo)/(hi-lo))},U=span(pts,q=>q.warm),V=span(pts,q=>-q.light);
+  // the small chart: hairline cross, faint dots for the series, this photo's dot in its own colour ringed with the accent
+  const chart=(cx,cy,R,j,full)=>{ctx.strokeStyle='rgba(40,34,26,.42)';ctx.lineWidth=Math.max(1,W*.0012);ctx.beginPath();ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy+R);ctx.stroke();
+    const P=pts.map((q,i)=>[cx+(U[i]-.5)*1.7*R,cy+(V[i]-.5)*1.7*R]);
+    if(full&&n>1){ctx.strokeStyle=acc;ctx.lineWidth=Math.max(1.5,W*.0022);ctx.beginPath();P.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke()}
+    P.forEach(([x,y],i)=>{const me=i===j||full,r=W*(full?.011:me?.012:.006);ctx.fillStyle=me?pts[i].col:'rgba(40,34,26,.22)';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+      if(i===j&&!full){ctx.strokeStyle=acc;ctx.lineWidth=Math.max(1.5,W*.0022);ctx.beginPath();ctx.arc(x,y,r*1.9,0,Math.PI*2);ctx.stroke()}});
+    if(txt){ctx.fillStyle='#7a736a';ctx.font=mono(W,.0115);const o=W*.012;ctx.textAlign='left';ctx.fillText('warm',cx+R+o,cy+W*.004);ctx.textAlign='right';ctx.fillText('cool',cx-R-o,cy+W*.004);
+      ctx.textAlign='center';ctx.fillText('light',cx,cy-R-o);ctx.fillText('dark',cx,cy+R+o*2.2)}
+    if(full&&P.length){const [lx,ly]=P[P.length-1];loopMark(ctx,lx,ly,W*.03,W*.022,W*.003,acc,rnd)}};
+  state.photos.forEach((p,j)=>{const ox=j*W,last=j===n-1&&n>1,first=j===0,pad=W*.028,
+      f=fitBox(p,W*.84-2*pad,(last?H*.56:H*.68)-2*pad),w=f.w,h=f.h,cw=w+2*pad,ch=h+2*pad,top=last?H*.06:H*.07+Math.max(0,(H*.68-ch)*.4),cx0=ox+(W-cw)/2;
+    // the card: a little whiter than the paper, a soft shadow, the photo large and whole
+    ctx.save();ctx.shadowColor='rgba(40,28,15,.22)';ctx.shadowBlur=W*.018;ctx.shadowOffsetY=W*.006;ctx.fillStyle='#fbfaf6';ctx.fillRect(cx0,top,cw,ch);ctx.restore();
+    ctx.drawImage(graded(p,w,h),cx0+pad,top+pad,w,h);
+    const below=top+ch,band=below+(H*.96-below)*.5;
+    if(last){chart(ox+W*.3,below+(H-below)*.5,Math.min(W*.15,(H-below)*.34),j,true)}
+    else chart(ox+W*.2,band,W*.075,j,false);
+    if(!txt)return;
+    const line=first&&state.title?state.title:(p.note||p.place||'');
+    if(line&&!last){ctx.fillStyle='#1d1b18';const fs=fitFont(ctx,line,first?W*.44:W*.46,Math.round(W*(first&&state.title?.052:.036)),q=>`italic 400 ${q}px "Bodoni Moda"`);ctx.font=`italic 400 ${fs}px "Bodoni Moda"`;ctx.textAlign='left';ctx.fillText(line,ox+W*.37,band-W*.008)}
+    ctx.fillStyle='#7a736a';ctx.font=mono(W,.0135);
+    if(!last){const sub=first?kick('plotted by light and warmth'):[pad2(j+1),metaDate(p)].filter(Boolean).join(' · ');ctx.textAlign='left';ctx.fillText(sub,ox+W*.37,line?band+W*.038:band+W*.005)}
+    if(last){const x=ox+W*.56,y=below+(H-below)*.42;ctx.textAlign='left';
+      if(line){ctx.fillStyle='#1d1b18';const fs=fitFont(ctx,line,W*.36,Math.round(W*.036),q=>`italic 400 ${q}px "Bodoni Moda"`);ctx.font=`italic 400 ${fs}px "Bodoni Moda"`;ctx.fillText(line,x,y)}
+      ctx.fillStyle='#7a736a';ctx.font=mono(W,.0135);ctx.fillText(`${n} photographs, in order`,x,y+W*.05);
+      if(state.artist){ctx.fillStyle='#6f6a63';ctx.font=`500 ${Math.round(W*.0165)}px Archivo`;spaced(ctx,signature(),x,y+W*.1,W*.005,'left')}}
+  });
+  return slice(big,W,H,S)}
+
+// Insert: the series bound like a book with a plate section. The first and last slides are uncoated text stock with a numbered page;
+// the photos between them are a smooth, slightly shorter insert, unnumbered and near-bleed, so the folios jump across it
+function renderInsert(W,H){const n=state.photos.length,S=Math.max(1,n),stock='#e9e2d3',{big,ctx,txt}=base(W,H,S,stock),acc=seriesAccent(),rnd=rngOf(state.seed+3501);grain(ctx,S*W,H,.08);
+  const isText=j=>j===0||(j===n-1&&n>2),folio=24+state.seed%40,ins=state.photos.map((_,j)=>!isText(j)),nIns=ins.filter(Boolean).length;
+  const iy=H*.022,ih=H-2*iy;
+  // the insert: one smooth white sheet per plate slide, a touch shorter than the text pages, lying on them
+  state.photos.forEach((_,j)=>{if(!ins[j])return;const ox=j*W,x0=ins[j-1]?ox:ox+W*.004,x1=ins[j+1]?ox+W:ox+W-W*.004;
+    ctx.save();ctx.shadowColor='rgba(40,28,15,.28)';ctx.shadowBlur=W*.012;ctx.fillStyle='#fbfbf9';ctx.fillRect(x0,iy,x1-x0,ih);ctx.restore();
+    const sh=ctx.createLinearGradient(ox,iy,ox+W,iy+ih);sh.addColorStop(0,'rgba(255,255,255,.0)');sh.addColorStop(.45,'rgba(255,255,255,.35)');sh.addColorStop(1,'rgba(0,0,0,.02)');ctx.fillStyle=sh;ctx.fillRect(x0,iy,x1-x0,ih)});
+  let plate=0;
+  state.photos.forEach((p,j)=>{const ox=j*W,first=j===0,last=j===n-1;
+    if(ins[j]){plate++;const b=W*.034,a=p.w/p.h,an=analyze(p);let x,y,w,h;
+      // wide photos bleed off both sides of the sheet; the others fill it inside a narrow white border, cropped toward the subject
+      if(a>1.15){w=W;h=Math.min(ih-2*b,Math.max(w/a,ih*.62));x=ox;y=iy+(ih-h)*.45}else{x=ox+b;y=iy+b;w=W-2*b;h=ih-2*b*2.2}
+      const s=Math.max(w/p.w,h/p.h),gw=p.w*s,gh=p.h*s,G=graded(p,gw,gh),sx=clamp(an.sub.x*gw-w/2,0,gw-w),sy=clamp(an.sub.y*gh-h/2,0,gh-h);
+      ctx.drawImage(G,sx,sy,w,h,x,y,w,h);
+      if(txt){ctx.fillStyle='#8a847a';ctx.font=mono(W,.0125);ctx.textAlign='left';const fy=iy+ih-b*.75;ctx.fillText(`Plate ${ROMAN[plate-1]||plate}`,ox+b,fy);
+        const cap=p.note||p.place||'';if(cap){ctx.textAlign='right';fitFont(ctx,cap,W*.5,Math.round(W*.0125),q=>`400 ${q}px "DM Mono"`);ctx.fillText(cap,ox+W-b,fy)}
+        if(last&&state.artist){ctx.fillStyle='#6f6a63';ctx.font=`500 ${Math.round(W*.014)}px Archivo`;spaced(ctx,signature(),ox+W/2,fy,W*.004,'center')}}
+      return}
+    // a text page: a numbered plate set in wide margins, a running head, the title as bookends
+    const f=fitBox(p,W*.74,H*.56),w=f.w,h=f.h,x=ox+(W-w)/2,y=H*.15+(H*.56-h)*.3;
+    ctx.save();ctx.globalCompositeOperation='multiply';ctx.drawImage(graded(p,w,h),x,y,w,h);ctx.restore();
+    if(first&&n>1)arrowMark(ctx,ox+W*.885,H*.42,ox+W*.975,H*.42,W*.003,acc,rnd);
+    if(last&&n>1){// a silk ribbon left in the book where you stopped
+      const rx=ox+W*.905,rw=W*.026,rl=H*.3;ctx.save();ctx.shadowColor='rgba(40,28,15,.3)';ctx.shadowBlur=W*.006;ctx.shadowOffsetX=W*.002;ctx.fillStyle=acc;ctx.beginPath();ctx.moveTo(rx,0);ctx.lineTo(rx+rw,0);ctx.lineTo(rx+rw,rl);ctx.lineTo(rx+rw/2,rl-rw*.7);ctx.lineTo(rx,rl);ctx.closePath();ctx.fill();ctx.restore()}
+    if(!txt)return;
+    ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0135);
+    const folioN=first?folio:folio+1,head=(state.title||'').toUpperCase();
+    if(head){ctx.font=`500 ${Math.round(W*.0135)}px Archivo`;spaced(ctx,head,first?ox+W*.13:ox+W*.87,H*.075,W*.005,first?'left':'right')}
+    ctx.font=`400 ${Math.round(W*.022)}px "Bodoni Moda"`;ctx.fillStyle='#3a362f';ctx.textAlign='center';ctx.fillText(String(folioN),ox+W/2,H*.95);
+    const by=y+h+W*.085;ctx.fillStyle='#1d1b18';
+    if(first&&state.title){const fs=fitFont(ctx,state.title,W*.74,Math.round(W*.058),q=>`italic 400 ${q}px "Bodoni Moda"`);ctx.font=`italic 400 ${fs}px "Bodoni Moda"`;ctx.textAlign='left';ctx.fillText(state.title,ox+W*.13,by)}
+    else if(last&&state.title){const fs=fitFont(ctx,state.title,W*.5,Math.round(W*.034),q=>`italic 400 ${q}px "Bodoni Moda"`);ctx.font=`italic 400 ${fs}px "Bodoni Moda"`;ctx.textAlign='left';ctx.fillText(state.title,ox+W*.13,by)}
+    ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0135);ctx.textAlign='left';
+    const note=first?(state.caption||p.note||p.place||''):(p.note||p.place||'');
+    if(note){const lines=[];let cur='';ctx.font=`400 ${Math.round(W*.02)}px "Bodoni Moda"`;note.split(/\s+/).forEach(wd=>{const t=cur?cur+' '+wd:wd;if(ctx.measureText(t).width>W*.6&&cur){lines.push(cur);cur=wd}else cur=t});if(cur)lines.push(cur);
+      ctx.fillStyle='#3a362f';lines.slice(0,3).forEach((l,i)=>ctx.fillText(l,ox+W*.13,by+W*.055+i*W*.03))}
+    if(first)ctx.fillStyle='#7a736a',ctx.font=mono(W,.0135),ctx.fillText(kick(nIns?`plates I–${ROMAN[nIns-1]||nIns} follow`:'a plate'),ox+W*.13,H*.115);
+    if(last){ctx.fillStyle='#7a736a';ctx.font=mono(W,.0135);if(nIns)ctx.fillText(`plates I–${ROMAN[nIns-1]||nIns} between pages ${folio} and ${folio+1}`,ox+W*.13,H*.115);
+      if(state.artist){ctx.fillStyle='#6f6a63';ctx.font=`500 ${Math.round(W*.0165)}px Archivo`;spaced(ctx,signature(),ox+W*.13,H*.9,W*.005,'left')}}
+  });
+  return slice(big,W,H,S)}
+
 /* ---------- Photo metadata (EXIF date and GPS) ---------- */
 function readExif(buf){
   const v=new DataView(buf);if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;let o=2;
@@ -2515,7 +2597,7 @@ function RENDERERS(){return {twin:renderTwin,sketch:renderSketch,fault:renderFau
   glitch:renderGlitch,holo:renderHolo,hud:renderHud,dither:renderDither,float:renderFloat,kaleido:renderKaleido,
   swap:renderSwap,journal:renderJournal,halftone:renderHalftone,skyline:renderSkyline,carto:renderCarto,index:renderIndex,book:renderBook,
   bento:renderBento,ticket:renderTicket,stamps:renderStamps,neon:renderNeon,contact:renderContact,blueprint:renderBlueprint,news:renderNews,engraved:renderEngraved,gatefold:renderGatefold,breath:renderBreath,
-  stroke:renderStroke,swatch:renderSwatch,gesture:renderGesture,sketchbook:renderSketchbook,herbarium:renderHerbarium,deboss:renderDeboss,margin:renderMargin}}
+  stroke:renderStroke,swatch:renderSwatch,gesture:renderGesture,sketchbook:renderSketchbook,herbarium:renderHerbarium,deboss:renderDeboss,margin:renderMargin,axes:renderAxes,insert:renderInsert}}
 const rendererOf=id=>{const s=SIG.find(x=>x.id===id);return s?s.r:id};
 const metaOf=id=>SIG.find(x=>x.id===id)||MODES.find(m=>m.id===id);
 const LAB=()=>MODES.filter(m=>!SIG.some(s=>s.r===m.id));
