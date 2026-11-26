@@ -646,7 +646,9 @@ const MODES=[
   {id:'deboss',name:'Deboss',sub:'Prints tipped into a blind-debossed card, the light turning across.'},
   {id:'margin',name:'Margin',sub:'A caption rail walks around each photo, from overview to detail.'},
   {id:'axes',name:'Axes',sub:'Each photo plotted by its light and warmth; the last slide joins the dots.'},
-  {id:'insert',name:'Insert',sub:'A plate section on smoother paper, bound between two numbered pages.'}
+  {id:'insert',name:'Insert',sub:'A plate section on smoother paper, bound between two numbered pages.'},
+  {id:'foredge',name:'Fore-edge',sub:'Pages printed to the edge: the photos to come show as coloured slivers.'},
+  {id:'spot',name:'Spot',sub:'One silkscreen ink, matched to a colour found in your photos.'}
 ];
 const CAPTION_DEFAULT='Some places stay with you long after you leave them, and some light only happens once.';
 const pad2=i=>String(i).padStart(2,'0');
@@ -2567,6 +2569,80 @@ function renderInsert(W,H){const n=state.photos.length,S=Math.max(1,n),stock='#e
   });
   return slice(big,W,H,S)}
 
+// Fore-edge: each photo is a page printed full bleed to its edge, so the pages still to come show at the fore-edge as a stack of
+// coloured slivers (the true right edge of each photo); the pages already turned are blank versos on the left. The block is untrimmed:
+// every page a touch taller or shorter. On the last slide every colour has been read and only paper remains.
+function renderForeedge(W,H){const n=state.photos.length,S=Math.max(1,n),{big,ctx,txt}=base(W,H,S,'#e7e1d6'),acc=seriesAccent(),rnd=rngOf(state.seed+3601);grain(ctx,S*W,H,.06);
+  const e=W*clamp(.09/Math.max(1,n-1),.007,.02),m=W*.06,pw=W-2*m-e*(n-1),y0=H*.115,ph=H*.75,paper='#f8f6f1';
+  const dt=state.photos.map(()=>rnd()*H*.009),db=state.photos.map(()=>rnd()*H*.009);
+  // one page per photo: full bleed when it fits the page, a wide photo bleeds off both sides with paper above and below
+  const put=(x,p,X,Y,w,h)=>{const an=analyze(p),s=Math.max(w/p.w,h/p.h),gw=p.w*s,gh=p.h*s,G=graded(p,gw,gh),sx=clamp(an.sub.x*G.width-w/2,0,Math.max(0,G.width-w)),sy=clamp(an.sub.y*G.height-h/2,0,Math.max(0,G.height-h));x.drawImage(G,sx,sy,Math.min(w,G.width),Math.min(h,G.height),X,Y,w,h)};
+  const art=state.photos.map(p=>{const c=canvas(pw,ph),x=c.getContext('2d');x.fillStyle=paper;x.fillRect(0,0,pw,ph);const a=p.w/p.h;
+    if(a>1.15){const h=Math.min(ph*.72,Math.max(pw/a,ph*.56));put(x,p,0,(ph-h)*.42,pw,h)}else put(x,p,0,0,pw,ph);return c});
+  const sw=Math.max(2,pw*.03);
+  state.photos.forEach((p,j)=>{const ox=j*W,first=j===0,last=j===n-1&&n>1,x0=ox+m+j*e,right=x0+pw;
+    // the block's shadow, under every page
+    ctx.save();ctx.shadowColor='rgba(40,28,15,.26)';ctx.shadowBlur=W*.02;ctx.shadowOffsetY=W*.006;ctx.fillStyle=paper;ctx.fillRect(x0-j*e,y0+H*.004,pw+(n-1)*e,ph-H*.008);ctx.restore();
+    // pages to come: the last column of each photo, seen on edge
+    for(let k=n-1;k>j;k--){const sx=right+(k-j-1)*e,ty=y0+dt[k],th=ph-dt[k]-db[k];
+      ctx.drawImage(art[k],pw-sw,dt[k],sw,th,sx,ty,e,th);ctx.fillStyle='rgba(30,22,12,.22)';ctx.fillRect(sx,ty,Math.max(1,e*.16),th);
+      ctx.fillStyle='rgba(255,255,255,.12)';ctx.fillRect(sx+e*.55,ty,Math.max(1,e*.12),th)}
+    // pages already turned: blank versos
+    for(let k=0;k<j;k++){const sx=x0-(j-k)*e,ty=y0+dt[k],th=ph-dt[k]-db[k];ctx.fillStyle=k%2?'#f2eee6':'#ebe6dc';ctx.fillRect(sx,ty,e,th);ctx.fillStyle='rgba(30,22,12,.14)';ctx.fillRect(sx+e-Math.max(1,e*.14),ty,Math.max(1,e*.14),th)}
+    // this page
+    ctx.save();ctx.shadowColor='rgba(30,20,10,.25)';ctx.shadowBlur=W*.008;ctx.shadowOffsetX=W*.002;ctx.drawImage(art[j],x0,y0,pw,ph);ctx.restore();
+    const g=ctx.createLinearGradient(x0,0,x0+W*.05,0);g.addColorStop(0,'rgba(30,20,10,.16)');g.addColorStop(1,'rgba(30,20,10,0)');ctx.fillStyle=g;ctx.fillRect(x0,y0,W*.05,ph);
+    if(first&&n>1){const tx=right+(n-1)*e*.5;arrowMark(ctx,tx-W*.15,H*.05,tx-W*.01,y0-H*.012,W*.003,acc,rnd)}
+    if(last&&n>2)loopMark(ctx,x0-(n-1)*e*.5,y0+ph*.5,Math.max((n-1)*e*.9,W*.03),ph*.18,W*.003,acc,rnd);
+    if(!txt)return;
+    const by=y0+ph+H*.06;
+    if(first&&state.title){ctx.fillStyle='#1d1b18';const fs=fitFont(ctx,state.title,W*.62,Math.round(W*.05),q=>`italic 400 ${q}px "Bodoni Moda"`);ctx.font=`italic 400 ${fs}px "Bodoni Moda"`;ctx.textAlign='left';ctx.fillText(state.title,ox+m,H*.075)}
+    ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0135);ctx.textAlign='left';
+    if(first)ctx.fillText(kick('printed to the edge'),ox+m,by);
+    else if(last){if(state.title){ctx.fillStyle='#1d1b18';const fs=fitFont(ctx,state.title,W*.5,Math.round(W*.032),q=>`italic 400 ${q}px "Bodoni Moda"`);ctx.font=`italic 400 ${fs}px "Bodoni Moda"`;ctx.fillText(state.title,ox+m,by)}
+      if(state.artist){ctx.fillStyle='#6f6a63';ctx.font=`500 ${Math.round(W*.0165)}px Archivo`;spaced(ctx,signature(),ox+m,by+W*.05,W*.005,'left')}}
+    else{const cap=p.note||p.place||'';ctx.fillText(pad2(j+1),ox+m,by);if(cap){ctx.fillStyle='#3a362f';const fs=fitFont(ctx,cap,W*.62,Math.round(W*.03),q=>`italic 400 ${q}px "Bodoni Moda"`);ctx.font=`italic 400 ${fs}px "Bodoni Moda"`;ctx.fillText(cap,ox+m+W*.07,by+W*.002)}}
+  });
+  return slice(big,W,H,S)}
+
+// Spot: one silkscreen ink, matched to a real colour found in the photos, printed over colour prints. A band of ink straddles each
+// print's lower edge and lays down a little further every slide; on the slide where the colour was found it is ringed; the last
+// slide resolves into the ink chip itself, with its value and where it came from.
+function renderSpot(W,H){const n=state.photos.length,S=Math.max(1,n),{big,ctx,txt}=base(W,H,S,'#eee9df'),acc=seriesAccent(),rnd=rngOf(state.seed+3701);grain(ctx,S*W,H,.06);
+  const t=canvas(1,1).getContext('2d');t.fillStyle=acc;t.fillRect(0,0,1,1);const [ar,ag,ab]=t.getImageData(0,0,1,1).data,hex='#'+[ar,ag,ab].map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
+  // where the ink comes from: the cell of the original photos closest to it
+  let src={j:-1,d:1e9,x:.5,y:.5};
+  state.photos.forEach((p,j)=>{const gw=32,gh=Math.max(8,Math.round(32*p.h/p.w)),c=canvas(gw,gh),x=c.getContext('2d');coverDraw(x,p,0,0,gw,gh);const d=x.getImageData(0,0,gw,gh).data;
+    for(let i=0;i<gw*gh;i++){const dd=(d[i*4]-ar)**2*.3+(d[i*4+1]-ag)**2*.59+(d[i*4+2]-ab)**2*.11;if(dd<src.d)src={j,d:dd,x:(i%gw+.5)/gw,y:(Math.floor(i/gw)+.5)/gh}}});
+  const found=src.j>=0&&src.d<2400;
+  // the ink: drawn on its own layer, pinholed like a screen print, laid down a hair out of register
+  const ink=(ox,draw,mode)=>{const L=canvas(W,H),x=L.getContext('2d');x.fillStyle=acc;x.strokeStyle=acc;draw(x);x.globalCompositeOperation='destination-out';
+    for(let i=0;i<2200;i++){x.fillStyle=`rgba(0,0,0,${.12+rnd()*.4})`;const s=1+rnd()*W*.0022;x.fillRect(rnd()*W,rnd()*H,s,s)}
+    ctx.save();ctx.globalCompositeOperation=mode||'multiply';ctx.globalAlpha=.95;ctx.drawImage(L,ox+W*.0025,-W*.0018);ctx.restore()};
+  state.photos.forEach((p,j)=>{const ox=j*W,first=j===0,last=j===n-1&&n>1,boxH=H*(last?.6:.7),f=fitBox(p,p.w/p.h>1.15&&!last?W*.94:W*.84,boxH),w=f.w,h=f.h,x0=(W-w)/2,y0=H*.075+(boxH-h)*(last?.2:.35),bot=y0+h;
+    ctx.save();ctx.globalCompositeOperation='multiply';ctx.drawImage(graded(p,w,h),ox+x0,y0,w,h);ctx.restore();
+    // a registration target at the head of every sheet
+    ink(ox,x=>{const cx=W/2,cy=H*.035,r=W*.011;x.lineWidth=Math.max(1,W*.0016);x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.moveTo(cx-r*1.7,cy);x.lineTo(cx+r*1.7,cy);x.moveTo(cx,cy-r*1.7);x.lineTo(cx,cy+r*1.7);x.stroke()});
+    if(found&&src.j===j)loopMark(ctx,ox+x0+src.x*w,y0+src.y*h,W*.05,W*.04,W*.003,acc,rnd);
+    const title=txt&&first&&state.title;
+    if(title){const fs=fitFont(ctx,state.title,W*.8,Math.round(W*.105),q=>`italic 400 ${q}px "Bodoni Moda"`);
+      ink(ox,x=>{x.font=`italic 400 ${fs}px "Bodoni Moda"`;x.textAlign='left';x.fillText(state.title,x0-W*.01,bot+fs*.3)},'source-over')}
+    else if(!last){const len=w*(.14+.86*(n>1?j/(n-1):0)),bh=W*.022;ink(ox,x=>x.fillRect(x0,bot-bh*.5,len,bh),'source-over')}
+    if(last){// the chip: the ink alone, its value knocked out of it
+      const cx=W*.08,cy=H*.72,cw=W*.3,ch=H*.15;ink(ox,x=>x.fillRect(cx,cy,cw,ch),'source-over');
+      if(txt){ctx.fillStyle='#eee9df';ctx.font=mono(W,.0135);ctx.textAlign='left';ctx.fillText(hex,ox+cx+W*.018,cy+ch-W*.02)}}
+    if(!txt)return;
+    ctx.textAlign='left';
+    if(first){ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0135);ctx.fillText(kick('one ink, taken from the photos'),ox+x0,title?bot+W*.15:bot+W*.07)}
+    else if(last){const x=ox+W*.44;let y=H*.75;
+      if(state.title){ctx.fillStyle='#1d1b18';const fs=fitFont(ctx,state.title,W*.44,Math.round(W*.036),q=>`italic 400 ${q}px "Bodoni Moda"`);ctx.font=`italic 400 ${fs}px "Bodoni Moda"`;ctx.fillText(state.title,x,y);y+=W*.045}
+      ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0135);ctx.fillText(found?`spot ink · matched to photo ${pad2(src.j+1)}`:'spot ink · one colour',x,y);y+=W*.045;
+      if(state.artist){ctx.font=`500 ${Math.round(W*.0165)}px Archivo`;spaced(ctx,signature(),x,y,W*.005,'left')}}
+    else{const cap=p.note||p.place||'',y=bot+W*.08;ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0135);ctx.fillText(pad2(j+1),ox+x0,y);
+      if(cap){ctx.fillStyle='#3a362f';const fs=fitFont(ctx,cap,w-W*.08,Math.round(W*.03),q=>`italic 400 ${q}px "Bodoni Moda"`);ctx.font=`italic 400 ${fs}px "Bodoni Moda"`;ctx.fillText(cap,ox+x0+W*.07,y+W*.002)}}
+  });
+  return slice(big,W,H,S)}
+
 /* ---------- Photo metadata (EXIF date and GPS) ---------- */
 function readExif(buf){
   const v=new DataView(buf);if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;let o=2;
@@ -2597,7 +2673,7 @@ function RENDERERS(){return {twin:renderTwin,sketch:renderSketch,fault:renderFau
   glitch:renderGlitch,holo:renderHolo,hud:renderHud,dither:renderDither,float:renderFloat,kaleido:renderKaleido,
   swap:renderSwap,journal:renderJournal,halftone:renderHalftone,skyline:renderSkyline,carto:renderCarto,index:renderIndex,book:renderBook,
   bento:renderBento,ticket:renderTicket,stamps:renderStamps,neon:renderNeon,contact:renderContact,blueprint:renderBlueprint,news:renderNews,engraved:renderEngraved,gatefold:renderGatefold,breath:renderBreath,
-  stroke:renderStroke,swatch:renderSwatch,gesture:renderGesture,sketchbook:renderSketchbook,herbarium:renderHerbarium,deboss:renderDeboss,margin:renderMargin,axes:renderAxes,insert:renderInsert}}
+  stroke:renderStroke,swatch:renderSwatch,gesture:renderGesture,sketchbook:renderSketchbook,herbarium:renderHerbarium,deboss:renderDeboss,margin:renderMargin,axes:renderAxes,insert:renderInsert,foredge:renderForeedge,spot:renderSpot}}
 const rendererOf=id=>{const s=SIG.find(x=>x.id===id);return s?s.r:id};
 const metaOf=id=>SIG.find(x=>x.id===id)||MODES.find(m=>m.id===id);
 const LAB=()=>MODES.filter(m=>!SIG.some(s=>s.r===m.id));
