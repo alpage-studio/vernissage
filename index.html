@@ -648,7 +648,9 @@ const MODES=[
   {id:'axes',name:'Axes',sub:'Each photo plotted by its light and warmth; the last slide joins the dots.'},
   {id:'insert',name:'Insert',sub:'A plate section on smoother paper, bound between two numbered pages.'},
   {id:'foredge',name:'Fore-edge',sub:'Pages printed to the edge: the photos to come show as coloured slivers.'},
-  {id:'spot',name:'Spot',sub:'One silkscreen ink, matched to a colour found in your photos.'}
+  {id:'spot',name:'Spot',sub:'One silkscreen ink, matched to a colour found in your photos.'},
+  {id:'obi',name:'Obi',sub:'A paper band slides down each cover, then lies unfolded beneath the last.'},
+  {id:'tempo',name:'Tempo',sub:'Three image sizes only: large across the seam, medium alone, small in pairs.'}
 ];
 const CAPTION_DEFAULT='Some places stay with you long after you leave them, and some light only happens once.';
 const pad2=i=>String(i).padStart(2,'0');
@@ -2643,6 +2645,91 @@ function renderSpot(W,H){const n=state.photos.length,S=Math.max(1,n),{big,ctx,tx
   });
   return slice(big,W,H,S)}
 
+// Obi: each photo is a book cover wrapped in a paper belly band (obi) cut in the series colour. The band carries the rare text and
+// slides a little lower every slide, uncovering more of the picture (never resting on the subject); on the last slide it has come
+// off and lies flat beneath the cover, unfolded, its creases showing, with the title and the signature.
+function renderObi(W,H){const n=state.photos.length,S=Math.max(1,n),{big,ctx,txt}=base(W,H,S,'#ebe6dd'),acc=seriesAccent(),rnd=rngOf(state.seed+3801);grain(ctx,S*W,H,.05);
+  const t=canvas(1,1).getContext('2d');t.fillStyle=acc;t.fillRect(0,0,1,1);const [ar,ag,ab]=t.getImageData(0,0,1,1).data,lum=.299*ar+.587*ag+.114*ab,
+    on=lum<150?'#f4efe6':'#1d1b18',onMute=lum<150?'rgba(244,239,230,.78)':'rgba(29,27,24,.7)';
+  // the band itself: series colour, a paper wash, fibres, a lit top edge, darker folds where it turns round the board
+  const band=(x,y,w,h,fold,shadow)=>{ctx.save();if(shadow){ctx.shadowColor='rgba(35,25,12,.3)';ctx.shadowBlur=W*.012;ctx.shadowOffsetY=W*.004}
+    ctx.fillStyle=acc;ctx.fillRect(x,y,w,h);ctx.restore();ctx.fillStyle='rgba(255,250,240,.09)';ctx.fillRect(x,y,w,h);
+    ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();for(let i=0;i<260;i++){ctx.strokeStyle=`rgba(${rnd()<.5?'255,255,255':'0,0,0'},${.03+rnd()*.05})`;ctx.lineWidth=Math.max(1,W*.0008);const fx=x+rnd()*w,fy=y+rnd()*h,L=W*(.01+rnd()*.03),a=(rnd()-.5)*.5;ctx.beginPath();ctx.moveTo(fx,fy);ctx.lineTo(fx+Math.cos(a)*L,fy+Math.sin(a)*L);ctx.stroke()}ctx.restore();
+    ctx.fillStyle='rgba(255,255,255,.22)';ctx.fillRect(x,y,w,Math.max(1,W*.0012));
+    if(fold){const fw=W*.012;[[x,fw,0],[x+w-fw,fw,1]].forEach(([fx,ww,r])=>{const g=ctx.createLinearGradient(fx,0,fx+ww,0);g.addColorStop(r?0:1,'rgba(0,0,0,0)');g.addColorStop(r?1:0,'rgba(0,0,0,.24)');ctx.fillStyle=g;ctx.fillRect(fx,y,ww,h)})}};
+  const capFont=(text,maxW,size)=>{const fs=fitFont(ctx,text,maxW,Math.round(size),q=>`italic 400 ${q}px "Bodoni Moda"`);ctx.font=`italic 400 ${fs}px "Bodoni Moda"`;return fs};
+  let lastBh=H*.12;
+  state.photos.forEach((p,j)=>{const ox=j*W,first=j===0,last=j===n-1&&n>1,boxH=H*(last?.58:.74),f=fitBox(p,W*.8,boxH),w=f.w,h=f.h,x0=ox+(W-w)/2,y0=H*(last?.07:.08)+(boxH-h)*.5;
+    // the cover: a board with a soft shadow and a hinge shade along the spine
+    ctx.save();ctx.shadowColor='rgba(35,25,12,.3)';ctx.shadowBlur=W*.018;ctx.shadowOffsetY=W*.006;ctx.fillStyle='#ddd6ca';ctx.fillRect(x0,y0,w,h);ctx.restore();
+    ctx.drawImage(graded(p,w,h),x0,y0,w,h);
+    const hg=ctx.createLinearGradient(x0,0,x0+w*.05,0);hg.addColorStop(0,'rgba(20,14,8,.22)');hg.addColorStop(.35,'rgba(255,255,255,.06)');hg.addColorStop(1,'rgba(20,14,8,0)');ctx.fillStyle=hg;ctx.fillRect(x0,y0,w*.05,h);
+    if(!last){const bh=Math.max(h*.2,W*.11),u=n>2?j/(n-2):0;let by=y0+h*(.62+.28*u);
+      const an=analyze(p),sy=y0+an.sub.y*h;if(sy>by-h*.04&&sy<by+bh+h*.02)by=Math.min(y0+h*.94,sy+h*.06);
+      lastBh=bh;band(x0-W*.012,by,w+W*.024,bh,true,true);
+      if(first&&n>1)arrowMark(ctx,ox+W*.97,by-H*.09,x0+w-W*.02,by+bh*.25,W*.003,acc,rnd);
+      if(!txt)return;
+      ctx.textAlign='center';ctx.textBaseline='middle';const cx=x0+w/2,cy=by+bh/2;
+      if(first&&state.title){ctx.fillStyle=on;const fs=capFont(state.title,w*.8,Math.min(bh*.42,W*.07));ctx.fillText(state.title,cx,cy-bh*.06);
+        ctx.fillStyle=onMute;ctx.font=mono(W,.015);spaced(ctx,kick('first edition').toUpperCase(),cx,cy+fs*.62,W*.003,'center')}
+      else{const cap=p.note||p.place||'';ctx.fillStyle=onMute;ctx.font=mono(W,.015);
+        if(cap){spaced(ctx,`${pad2(j+1)} / ${pad2(n)}`,cx,cy-bh*.2,W*.003,'center');ctx.fillStyle=on;capFont(cap,w*.8,Math.min(bh*.3,W*.04));ctx.fillText(cap,cx,cy+bh*.1)}
+        else spaced(ctx,`${pad2(j+1)} / ${pad2(n)}`,cx,cy,W*.003,'center')}
+      ctx.textBaseline='alphabetic';return}
+    // last slide: the band has come off and lies flat below, unfolded: front panel, two turns of the board, two flaps
+    const bh=Math.min(lastBh,H*.13),bx=ox+W*.06,bw=W*.88,by=y0+h+H*.075;band(bx,by,bw,bh,false,true);
+    const half=Math.min(w,bw*.56)/2,cx=ox+W/2,tk=W*.012;
+    [cx-half-tk,cx-half,cx+half,cx+half+tk].forEach((x,i)=>{ctx.fillStyle=i%2?'rgba(255,255,255,.2)':'rgba(0,0,0,.2)';ctx.fillRect(x,by,Math.max(1,W*.0012),bh)});
+    if(txt){ctx.textAlign='center';ctx.textBaseline='middle';const cy=by+bh/2;
+      if(state.title){ctx.fillStyle=on;capFont(state.title,half*1.7,Math.min(bh*.34,W*.05));ctx.fillText(state.title,cx,state.artist?cy-bh*.14:cy)}
+      if(state.artist){ctx.fillStyle=onMute;ctx.font=`500 ${Math.round(W*.0155)}px Archivo`;spaced(ctx,signature(),cx,state.title?cy+bh*.24:cy,W*.005,'center')}
+      ctx.textBaseline='alphabetic';ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0125);ctx.fillText(kick('the band, unfolded'),cx,by+bh+W*.05)}
+    {const fx=cx+half+tk,fr=(bx+bw-fx)/2;loopMark(ctx,fx+fr,by+bh*.5,fr*1.08,bh*.85,W*.003,'#3a362f',rnd)}
+  });
+  return slice(big,W,H,S)}
+
+// Tempo: only three image sizes, like note values. A large photo straddles the seam between two slides (a diptych across the
+// swipe), a medium one holds a slide alone, two small ones share a slide and hint at a link; text is set in blocks the size of a
+// small photo. A tiny key at the foot (three rectangles, small to large) marks each slide's value in the series colour.
+function renderTempo(W,H){const n=state.photos.length,acc=seriesAccent(),rnd=rngOf(state.seed+3901),P=state.photos;
+  // the plan: k large photos (the widest ones, never the first), up to k pairs of small ones (never the first nor the last), the rest medium
+  const k=n>=6?2:n>=3?1:0,wide=P.map((p,i)=>i).filter(i=>i>0).sort((a,b)=>P[b].w/P[b].h-P[a].w/P[a].h),isL=new Set(wide.slice(0,k)),items=[];let pairs=k;
+  for(let i=0;i<n;i++){if(isL.has(i)){items.push({t:'L',ps:[i]});continue}
+    if(pairs>0&&i>0&&i+1<n-1&&!isL.has(i+1)){items.push({t:'S',ps:[i,i+1]});pairs--;i++;continue}
+    items.push({t:'M',ps:[i]})}
+  let s=0;items.forEach(it=>{it.s=s;s+=it.t==='L'?2:1});const S=Math.max(1,s),{big,ctx,txt}=base(W,H,S,'#f1eee8');grain(ctx,S*W,H,.05);
+  const m=W*.08,SW=W*.4,lastIt=items[items.length-1];
+  const wrap=(text,maxW)=>{const out=[];let line='';text.split(/\s+/).forEach(w=>{const tt=line?line+' '+w:w;if(ctx.measureText(tt).width>maxW&&line){out.push(line);line=w}else line=tt});if(line)out.push(line);return out};
+  const block=(x,y,w,lines,size,maxLines)=>{let fs=size,L;do{ctx.font=`italic 400 ${Math.round(fs)}px "Bodoni Moda"`;L=wrap(lines,w);fs-=1}while(L.length>maxLines&&fs>W*.022);
+    ctx.fillStyle='#1d1b18';L.slice(0,maxLines).forEach((l,i)=>ctx.fillText(l,x,y+i*fs*1.22));return y+Math.min(L.length,maxLines)*fs*1.22};
+  const print=(p,x,y,w,h)=>{ctx.save();ctx.shadowColor='rgba(35,25,12,.16)';ctx.shadowBlur=W*.008;ctx.shadowOffsetY=W*.003;ctx.drawImage(graded(p,w,h),x,y,w,h);ctx.restore()};
+  // the key: three hairline rectangles in the 3:4 of the slide, the current value filled with the series colour
+  const key=(ox,t,ring)=>{const vals=['S','M','L'],x=ox+m,y=H*.965;let cx=x;vals.forEach((v,i)=>{const w=W*[.012,.019,.03][i],h=w*4/3;
+      if(v===t){ctx.fillStyle=acc;ctx.fillRect(cx,y-h,w,h);if(ring)loopMark(ctx,cx+w/2,y-h/2,W*.035,W*.03,W*.0028,acc,rnd)}else{ctx.strokeStyle='#8a847a';ctx.lineWidth=Math.max(1,W*.0011);ctx.strokeRect(cx+.5,y-h+.5,w-1,h-1)}cx+=w+W*.012});};
+  items.forEach((it,ii)=>{const ox=it.s*W,first=ii===0,last=it===lastIt&&items.length>1;
+    if(it.t==='M'){const p=P[it.ps[0]],withBlock=txt&&((first&&state.title)||(last&&(state.title||state.artist))),boxH=H*(withBlock?.62:.72),f=fitBox(p,W-2*m,boxH),x=ox+(W-f.w)/2,y=H*.075+(boxH-f.h)*.4;
+      print(p,x,y,f.w,f.h);key(ox,'M',last);
+      if(!txt)return;ctx.textAlign='left';const by=y+f.h+H*.05;
+      if(first&&state.title){ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0125);ctx.fillText(kick('in three measures'),ox+m,by);block(ox+m,by+W*.07,SW,state.title,W*.058,2)}
+      else if(last){let yy=by;if(state.title)yy=block(ox+m,by+W*.03,SW,state.title,W*.04,2)+W*.01;if(state.artist){ctx.fillStyle='#6f6a63';ctx.font=`500 ${Math.round(W*.0155)}px Archivo`;spaced(ctx,signature(),ox+m,yy+W*.02,W*.005,'left')}}
+      else{const cap=p.note||p.place||'';ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0125);ctx.fillText(pad2(it.ps[0]+1),ox+m,by);if(cap)block(ox+m+W*.07,by,W-2*m-W*.07,cap,W*.03,1)}
+      return}
+    if(it.t==='L'){const p=P[it.ps[0]],a=p.w/p.h,seam=ox+W;let h=H*.78,w=a*h;if(w>2*W-2*m){w=2*W-2*m;h=w/a}const x=seam-w/2,y=(H-h)/2-H*.015;
+      print(p,x,y,w,h);key(ox,'L',false);key(ox+W,'L',false);
+      arrowMark(ctx,seam-W*.36,Math.max(H*.03,y-H*.06),seam+W*.04,y-H*.012,W*.003,acc,rnd);
+      if(!txt)return;const cap=p.note||p.place||'';ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0125);ctx.textAlign='left';
+      if(w<W*1.25){const bx=ox+m,bw=Math.max(W*.2,x-ox-m-W*.04);ctx.fillText(pad2(it.ps[0]+1),bx,H*.62);if(cap)block(bx,H*.62+W*.06,Math.min(SW,bw),cap,W*.034,4)}
+      else{const yy=y+h+H*.04;ctx.fillText(pad2(it.ps[0]+1),seam+W*.04,yy);if(cap)block(seam+W*.11,yy,W*.74,cap,W*.03,1)}
+      return}
+    // two small prints sharing a slide: one high on the left, one low on the right, the text block in the free corner
+    const [a,b]=it.ps.map(i=>P[i]),fa=fitBox(a,W*.5,H*.41),fb=fitBox(b,W*.5,H*.41),xa=ox+m,ya=H*.09,xb=ox+W-m-fb.w,yb=H*.89-fb.h;
+    print(a,xa,ya,fa.w,fa.h);print(b,xb,yb,fb.w,fb.h);key(ox,'S',false);
+    if(!txt)return;const cap=[a.note||a.place,b.note||b.place].filter(Boolean).join(' — ');
+    ctx.fillStyle='#6f6a63';ctx.font=mono(W,.0125);ctx.textAlign='left';const tx=ox+W-m-SW;ctx.fillText(`${pad2(it.ps[0]+1)} · ${pad2(it.ps[1]+1)}`,Math.max(tx,xa+fa.w+W*.05),ya+W*.02);
+    if(cap)block(Math.max(tx,xa+fa.w+W*.05),ya+W*.09,Math.min(SW,ox+W-m-Math.max(tx,xa+fa.w+W*.05)),cap,W*.034,5);
+  });
+  return slice(big,W,H,S)}
+
 /* ---------- Photo metadata (EXIF date and GPS) ---------- */
 function readExif(buf){
   const v=new DataView(buf);if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;let o=2;
@@ -2673,7 +2760,7 @@ function RENDERERS(){return {twin:renderTwin,sketch:renderSketch,fault:renderFau
   glitch:renderGlitch,holo:renderHolo,hud:renderHud,dither:renderDither,float:renderFloat,kaleido:renderKaleido,
   swap:renderSwap,journal:renderJournal,halftone:renderHalftone,skyline:renderSkyline,carto:renderCarto,index:renderIndex,book:renderBook,
   bento:renderBento,ticket:renderTicket,stamps:renderStamps,neon:renderNeon,contact:renderContact,blueprint:renderBlueprint,news:renderNews,engraved:renderEngraved,gatefold:renderGatefold,breath:renderBreath,
-  stroke:renderStroke,swatch:renderSwatch,gesture:renderGesture,sketchbook:renderSketchbook,herbarium:renderHerbarium,deboss:renderDeboss,margin:renderMargin,axes:renderAxes,insert:renderInsert,foredge:renderForeedge,spot:renderSpot}}
+  stroke:renderStroke,swatch:renderSwatch,gesture:renderGesture,sketchbook:renderSketchbook,herbarium:renderHerbarium,deboss:renderDeboss,margin:renderMargin,axes:renderAxes,insert:renderInsert,foredge:renderForeedge,spot:renderSpot,obi:renderObi,tempo:renderTempo}}
 const rendererOf=id=>{const s=SIG.find(x=>x.id===id);return s?s.r:id};
 const metaOf=id=>SIG.find(x=>x.id===id)||MODES.find(m=>m.id===id);
 const LAB=()=>MODES.filter(m=>!SIG.some(s=>s.r===m.id));
